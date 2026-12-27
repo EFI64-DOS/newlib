@@ -4,7 +4,7 @@ Provides the startup assembly and syscall implementation via [newlib.patch](newl
 
 ## Workspace build
 
-This repository is part of the [EFI64-DOS organization](https://github.com/EFI64-DOS). Follow the [workspace clone instructions](https://github.com/EFI64-DOS/system#clone-the-workspace) and [build prerequisites](https://github.com/EFI64-DOS/system#build). Keep `newlib/` alongside `system/` and run the following commands from their parent directory.
+This repository is part of the [EFI64-DOS organization](https://github.com/EFI64-DOS). Follow the [workspace clone instructions](https://github.com/EFI64-DOS/system#clone-the-workspace) and [build prerequisites](https://github.com/EFI64-DOS/system#build). Keep `newlib/` and `tinycc/` alongside `system/` and run the following commands from their parent directory.
 
 ```sh
 cmake -S system -B cmake-build-debug -G Ninja \
@@ -13,6 +13,8 @@ cmake --build cmake-build-debug --target efi64dos_newlib -j4
 ```
 
 CMake fetches the revision pinned in [CMakeLists.txt](CMakeLists.txt) into the ignored `upstream/` directory. Existing checkouts are preserved.
+
+The SDK uses the host EDOS linker to select Newlib objects. The runtime target provides per-application syscalls and the EDOS machine header for the 256-byte x64 jump buffer. Use the installed SDK headers before the external Newlib include directory when compiling static libraries.
 
 ## License
 

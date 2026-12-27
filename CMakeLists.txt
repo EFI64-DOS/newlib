@@ -1,4 +1,7 @@
 prepare_source(newlib mirror/newlib-cygwin 9e09d6ed83cce4777a5950412647ccc603040409 newlib/libc/sys/efi64dos/framebuffer.c newlib.patch)
+if(EFI64DOS_NEWLIB_SOURCE_ONLY)
+    return()
+endif()
 set(NEWLIB_LIBC "${CMAKE_CURRENT_SOURCE_DIR}/upstream/newlib/libc")
 # Both printf variants in the installed archive export __sbprintf.
 add_library(efi64dos_printf OBJECT ${NEWLIB_LIBC}/stdio/vfprintf.c)
@@ -17,19 +20,26 @@ add_library(efi64dos_newlib STATIC
 )
 add_library(EFI64DOS::runtime ALIAS efi64dos_newlib)
 set_target_properties(efi64dos_newlib PROPERTIES EXPORT_NAME runtime)
+# The EDOS setjmp implementation saves 256 bytes of MS x64 state.
+# Override only the machine header, retaining the installed Newlib headers.
+set(jump_header "${CMAKE_CURRENT_SOURCE_DIR}/../tinycc/include/machine/setjmp.h")
+configure_file("${jump_header}" edos-include/machine/setjmp.h COPYONLY)
+install(FILES "${jump_header}" DESTINATION include/machine)
 target_include_directories(efi64dos_newlib
+    INTERFACE "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/edos-include>"
     PRIVATE ${NEWLIB_LIBC}/string
     PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
 target_include_directories(efi64dos_newlib SYSTEM PUBLIC "${NEWLIB_DIR}/include")
+target_compile_definitions(efi64dos_newlib INTERFACE __EFI64DOS__=1 __EDOS__=1)
 target_compile_definitions(efi64dos_newlib PUBLIC
     ${NEWLIB_CLOCK_FEATURES} __wchar_t=__newlib_wchar_t)
 target_compile_options(efi64dos_newlib PUBLIC
     ${COMMON_CFLAGS} -mcmodel=small -U_WIN32 -U_WIN64)
-target_link_libraries(efi64dos_newlib PUBLIC "${NEWLIB_DIR}/lib/libc.a" "${NEWLIB_DIR}/lib/libm.a")
-# Resolve the MS x64 replacements before Newlib can pull its SysV routines.
-target_link_options(efi64dos_newlib INTERFACE
-    -nodefaultlib -machine:x64 -subsystem:native -entry:_start -base:0x1000000 -fixed:no
-    -include:memcpy -include:memset -include:_vfprintf_r)
+# edos-tcc supplies the ABI-correct Newlib and libm archive group.
+# Relink consumers whenever the installed linker (including its archives) changes.
+set_property(TARGET efi64dos_newlib APPEND PROPERTY INTERFACE_LINK_DEPENDS
+    "$<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/tinycc/edos-tcc>"
+    "$<INSTALL_INTERFACE:$<INSTALL_PREFIX>/bin/edos-tcc>")
 
 # Compile syscalls once in the final executable for its EFI64DOS_HEAP_SIZE.
 set(SDK_SYSCALLS "${NEWLIB_LIBC}/sys/efi64dos/syscalls.c")
