@@ -1,0 +1,60 @@
+#ifndef OS_API_H
+#define OS_API_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#include <sys/types.h>
+#include "efi64dos.h"
+
+// Version 4 adds keyboard events. Reject mismatched runtimes before
+// dereferencing fields beyond the end of an older loader's table.
+#define OS_API_MAGIC 0x4546493634415034ULL // "EFI64AP4"
+#define OS_FD_LIMIT 32
+
+struct stat;
+typedef struct {
+    int (*Open)(const char *, int, ...);
+    _READ_WRITE_RETURN_TYPE (*Read)(int, void *, size_t);
+    _READ_WRITE_RETURN_TYPE (*Write)(int, const void *, size_t);
+    off_t (*Seek)(int, off_t, int);
+    int (*Close)(int);
+    int (*Fstat)(int, struct stat *);
+    int (*Stat)(const char *, struct stat *);
+    int (*Sync)(int);
+    int (*Mkdir)(const char *, mode_t);
+} OsFileApi;
+
+struct timespec;
+typedef struct {
+    int (*GetTime)(clockid_t, struct timespec *);
+    int (*GetRes)(clockid_t, struct timespec *);
+    int (*Sleep)(const struct timespec *, struct timespec *);
+} OsClockApi;
+
+typedef struct {
+    volatile uint32_t *pixels;
+    uint32_t width, height, stride; // stride in pixels
+    uint32_t redFirst;             // lowest-addressed byte is red
+} OsFramebuffer;
+
+typedef struct _OsApi {
+    uint64_t Magic;
+    void   (*Print)(const char *str);
+    char   (*GetChar)(void);
+    void  *(*Malloc)(size_t size);
+    void   (*Free)(void *ptr);
+    int    (*Spawn)(const char *path, char *const argv[]);
+    const OsFileApi *Files;
+    OsFramebuffer Screen;
+    const OsClockApi *Clock;
+    int (*LastError)(void);
+    int (*PollKey)(KbdEvent *);
+} OsApi;
+
+typedef int (*AppEntryFn)(int argc, char *const *argv, OsApi *api);
+
+// Kernel PE32+ program loader entry point
+int ExecPeProgram(const char *path, char *const argv[]);
+
+#endif // OS_API_H
