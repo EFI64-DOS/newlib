@@ -12,6 +12,14 @@
 #define OS_API_MAGIC 0x4546493634415034ULL // "EFI64AP4"
 #define OS_FD_LIMIT 32
 
+// x86-64 SYSCALL. RAX is the operation and result, R10/RDX/R8 the arguments.
+enum OsSyscall {
+    SYS_EXIT, SYS_PRINT, SYS_CHAR, SYS_ALLOC, SYS_FREE, SYS_SPAWN,
+    SYS_ERROR, SYS_KEY, SYS_OPEN, SYS_READ, SYS_WRITE, SYS_SEEK,
+    SYS_CLOSE, SYS_FSTAT, SYS_STAT, SYS_SYNC, SYS_MKDIR,
+    SYS_TIME, SYS_RES, SYS_SLEEP
+};
+
 struct stat;
 typedef struct {
     int (*Open)(const char *, int, ...);
