@@ -19,8 +19,12 @@ enum OsSyscall {
     SYS_CLOSE, SYS_FSTAT, SYS_STAT, SYS_SYNC, SYS_MKDIR,
     SYS_TIME, SYS_RES, SYS_SLEEP,
     SYS_PIPE, SYS_DUP, SYS_DUP2, SYS_FCNTL, SYS_FORK, SYS_EXECVE,
-    SYS_WAITPID, SYS_GETPID, SYS_GETPPID, SYS_ENVIRON
+    SYS_WAITPID, SYS_GETPID, SYS_GETPPID, SYS_ENVIRON,
+    SYS_GETCWD, SYS_CHDIR, SYS_LIST_NAMES, SYS_SHELL_COMMAND, SYS_READLINE,
+    SYS_ADD_FEATURES
 };
+
+intptr_t efi64dos_syscall(uintptr_t op, uintptr_t a, uintptr_t b, uintptr_t c);
 
 struct stat;
 typedef struct {
