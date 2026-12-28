@@ -2,6 +2,11 @@
 
 Provides the startup assembly and syscall implementation via [newlib.patch](newlib.patch), the [native API](include/efi64dos.h) and the `EFI64DOS::runtime` SDK target. The build also needs the target Newlib archives under `/usr/local/efi64dos-newlib/x86_64-elf`.
 
+The runtime provides [process creation, exec, pipes and redirection](https://github.com/EFI64-DOS/system/blob/main/NATIVE_C.md#processes-and-pipes).
+Rebuild the kernel, TinyCC and SDK together. If a cached upstream tree lacks
+`newlib/libc/sys/efi64dos/fcntl.S`, preserve local edits and move that checkout
+aside before configuring so CMake applies the current patch.
+
 ## Workspace build
 
 This repository is part of the [EFI64-DOS organization](https://github.com/EFI64-DOS). Follow the [workspace clone instructions](https://github.com/EFI64-DOS/system#clone-the-workspace) and [build prerequisites](https://github.com/EFI64-DOS/system#build). Keep `newlib/` and `tinycc/` alongside `system/` and run the following commands from their parent directory.

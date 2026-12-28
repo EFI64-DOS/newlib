@@ -12,6 +12,7 @@ target_compile_options(efi64dos_printf PRIVATE ${COMMON_CFLAGS} -mcmodel=small -
 
 add_library(efi64dos_newlib STATIC
         ${NEWLIB_LIBC}/sys/efi64dos/crt0.S
+        ${NEWLIB_LIBC}/sys/efi64dos/fcntl.S
         ${NEWLIB_LIBC}/sys/efi64dos/framebuffer.c
         # The installed archive's x86-64 assembly uses the SysV ABI.
         ${NEWLIB_LIBC}/string/memcpy.c

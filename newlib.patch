@@ -1,44 +1,15 @@
 diff --git a/newlib/libc/sys/efi64dos/crt0.S b/newlib/libc/sys/efi64dos/crt0.S
 new file mode 100644
-index 000000000..fb516aad4
+index 000000000..a3c96a0f9
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/crt0.S
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,28 @@
 +# SPDX-License-Identifier: GPL-2.0-only
-+# ExecPeProgram zeroes the image and calls _start(argc, argv, api).
-+# Each loaded image has its own return frame, including during nested Spawn.
-+.bss
-+.p2align 3
-+app_stack:
-+    .quad 0
-+
++# MS x64 entry: argc, argv and the user API. The kernel owns image cleanup.
 +.text
 +.globl _start
 +_start:
-+    # _exit can bypass arbitrary C frames. Preserve the loader's MS x64
-+    # nonvolatile registers, with 32 bytes of call space below the saves.
-+    pushq %rbx
-+    pushq %rbp
-+    pushq %rdi
-+    pushq %rsi
-+    pushq %r12
-+    pushq %r13
-+    pushq %r14
-+    pushq %r15
-+    subq $200, %rsp
-+    movaps %xmm6, 32(%rsp)
-+    movaps %xmm7, 48(%rsp)
-+    movaps %xmm8, 64(%rsp)
-+    movaps %xmm9, 80(%rsp)
-+    movaps %xmm10, 96(%rsp)
-+    movaps %xmm11, 112(%rsp)
-+    movaps %xmm12, 128(%rsp)
-+    movaps %xmm13, 144(%rsp)
-+    movaps %xmm14, 160(%rsp)
-+    movaps %xmm15, 176(%rsp)
-+    stmxcsr 192(%rsp)
-+    fnstcw 196(%rsp)
-+    movq %rsp, app_stack(%rip)
++    subq $40, %rsp
 +    movl %ecx, %edi
 +    movq %rdx, %rsi
 +    movq %r8, %rcx
@@ -46,54 +17,36 @@ index 000000000..fb516aad4
 +    movl %eax, %ecx
 +    testl %eax, %eax
 +    jnz _exit
-+
-+    # Both main(void) and main(int, char **) use the same MS x64 entry.
 +    movl %edi, %ecx
 +    movq %rsi, %rdx
++    movq environ(%rip), %r8
 +    call main
 +    movl %eax, %ecx
-+    call exit                   # Newlib flushes streams and invokes _exit.
++    call exit
 +    ud2
 +
 +.globl _exit
 +_exit:
-+    movq app_stack(%rip), %rsp
-+    movl %ecx, %ebx
-+    call efi64dos_cleanup
-+    movl %ebx, %eax
-+    fldcw 196(%rsp)
-+    ldmxcsr 192(%rsp)
-+    movaps 32(%rsp), %xmm6
-+    movaps 48(%rsp), %xmm7
-+    movaps 64(%rsp), %xmm8
-+    movaps 80(%rsp), %xmm9
-+    movaps 96(%rsp), %xmm10
-+    movaps 112(%rsp), %xmm11
-+    movaps 128(%rsp), %xmm12
-+    movaps 144(%rsp), %xmm13
-+    movaps 160(%rsp), %xmm14
-+    movaps 176(%rsp), %xmm15
-+    addq $200, %rsp
-+    popq %r15
-+    popq %r14
-+    popq %r13
-+    popq %r12
-+    popq %rsi
-+    popq %rdi
-+    popq %rbp
-+    popq %rbx
-+    ret
++    # SYS_EXIT bypasses stdio and atexit, including in a fork child.
++    movl %ecx, %r10d
++    xorl %eax, %eax
++    syscall
++    ud2
 diff --git a/newlib/libc/sys/efi64dos/syscalls.c b/newlib/libc/sys/efi64dos/syscalls.c
 new file mode 100644
-index 000000000..f8eb968e8
+index 000000000..b690c2d82
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/syscalls.c
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,268 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#include "os_api.h"
 +#include <errno.h>
 +#include <fcntl.h>
 +#include <stdio.h>
++#include <stdarg.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/wait.h>
 +#include <limits.h>
 +#include <sys/stat.h>
 +#include <sys/time.h>
@@ -133,21 +86,14 @@ index 000000000..f8eb968e8
 +    return op;
 +}
 +#define CALL(op,a,b,c) os_call(SYS_##op,(uintptr_t)(a),(uintptr_t)(b),(uintptr_t)(c))
-+enum { CAN_READ = 1, CAN_WRITE = 2, APPEND = 4 };
-+// Only forward descriptors opened by this image. The kernel also uses
-+// this descriptor table for its own streams and nested applications.
-+static unsigned char rights[OS_FD_LIMIT];
-+
 +static int api_error(void) {
 +    int code = CALL(ERROR, 0, 0, 0);
 +    set_error(code ? code : EIO);
 +    return -1;
 +}
 +
-+static int allowed(int fd, unsigned access) {
-+    if (fd >= 3 && fd < OS_FD_LIMIT && (rights[fd] & access)) return 1;
-+    set_error(EBADF);
-+    return 0;
++static int checked(intptr_t result) {
++    return result < 0 ? api_error() : (int)result;
 +}
 +
 +int efi64dos_init(OsApi *api) {
@@ -157,19 +103,14 @@ index 000000000..f8eb968e8
 +        !api->LastError || !api->PollKey) return -99;
 +    efi64dos_screen_init(api->Screen);
 +    os = api;
++    intptr_t env = CALL(ENVIRON, 0, 0, 0);
++    if (env > 0) environ = (char **)env;
 +    return 0;
 +}
 +
 +int kbd_poll_event(KbdEvent *event) {
 +    if (!event) { set_error(EINVAL); return -1; }
 +    return CALL(KEY, event, 0, 0);
-+}
-+
-+void efi64dos_cleanup(void) {
-+    // Newlib exit flushes stdio first. Also release unclosed raw descriptors.
-+    for (int fd = 3; fd < OS_FD_LIMIT; ++fd)
-+        if (rights[fd]) CALL(CLOSE, fd, 0, 0);
-+    if (allocation) CALL(FREE, allocation, 0, 0);
 +}
 +
 +// Newlib malloc needs a contiguous break. Only align the initial address:
@@ -193,85 +134,27 @@ index 000000000..f8eb968e8
 +}
 +
 +_READ_WRITE_RETURN_TYPE _write(int fd, const void *buf, size_t len) {
-+    if (len > INT_MAX) len = INT_MAX;
-+    if (fd >= 3) {
-+        if (!allowed(fd, CAN_WRITE)) return -1;
-+        if ((rights[fd] & APPEND) && CALL(SEEK, fd, 0, SEEK_END) < 0)
-+            return api_error();
-+        _READ_WRITE_RETURN_TYPE result = CALL(WRITE, fd, buf, len);
-+        return result < 0 ? api_error() : result;
-+    }
-+    if (fd != 1 && fd != 2) {
-+        set_error(EBADF);
-+        return -1;
-+    }
-+    const char *src = buf;
-+    char line[128];
-+    size_t done = 0;
-+    while (done < len) {
-+        size_t n = 0;
-+        // Print accepts NUL-terminated strings. Consume embedded NULs
-+        // without discarding the rest of the caller's buffer.
-+        while (done < len && n < sizeof(line) - 1) {
-+            char c = src[done++];
-+            if (!c) break;
-+            line[n++] = c;
-+        }
-+        line[n] = 0;
-+        if (n) CALL(PRINT, line, 0, 0);
-+    }
-+    return done;
++    return checked(CALL(WRITE, fd, buf, len > INT_MAX ? INT_MAX : len));
 +}
 +
 +_READ_WRITE_RETURN_TYPE _read(int fd, void *buf, size_t len) {
-+    if (fd >= 3) {
-+        if (!allowed(fd, CAN_READ)) return -1;
-+        if (len > INT_MAX) len = INT_MAX;
-+        _READ_WRITE_RETURN_TYPE result = CALL(READ, fd, buf, len);
-+        return result < 0 ? api_error() : result;
-+    }
-+    if (fd != 0) {
-+        set_error(EBADF);
-+        return -1;
-+    }
-+    if (!len) return 0;
-+    char c = CALL(CHAR, 0, 0, 0);
-+    *(char *)buf = c == '\r' ? '\n' : c;
-+    return 1;
++    return checked(CALL(READ, fd, buf, len > INT_MAX ? INT_MAX : len));
 +}
 +
 +int _open(const char *path, int flags, ...) {
-+    unsigned access;
-+    switch (flags & O_ACCMODE) {
-+    case O_RDONLY: access = CAN_READ; break;
-+    case O_WRONLY: access = CAN_WRITE; break;
-+    case O_RDWR:   access = CAN_READ | CAN_WRITE; break;
-+    default: set_error(EINVAL); return -1;
-+    }
-+    int fd = CALL(OPEN, path, flags, 0666);
-+    if (fd < 0) return api_error();
-+    if (fd < 3 || fd >= OS_FD_LIMIT) {
-+        CALL(CLOSE, fd, 0, 0);
-+        set_error(EMFILE);
-+        return -1;
-+    }
-+    rights[fd] = access | ((flags & O_APPEND) ? APPEND : 0);
-+    return fd;
-+}
-+
-+int _isatty(int fd) {
-+    if (fd >= 0 && fd <= 2) return 1;
-+    if (allowed(fd, CAN_READ | CAN_WRITE)) set_error(ENOTTY);
-+    return 0;
++    return checked(CALL(OPEN, path, flags, 0666));
 +}
 +
 +int _fstat(int fd, struct stat *st) {
-+    if (fd >= 0 && fd <= 2) {
-+        *st = (struct stat){ .st_mode = S_IFCHR };
-+        return 0;
-+    }
-+    if (!allowed(fd, CAN_READ | CAN_WRITE)) return -1;
-+    return CALL(FSTAT, fd, st, 0) < 0 ? api_error() : 0;
++    return checked(CALL(FSTAT, fd, st, 0));
++}
++
++int _isatty(int fd) {
++    struct stat st;
++    if (_fstat(fd, &st)) return 0;
++    if (S_ISCHR(st.st_mode)) return 1;
++    set_error(ENOTTY);
++    return 0;
 +}
 +
 +int _mkdir(const char *path, mode_t mode) {
@@ -283,28 +166,74 @@ index 000000000..f8eb968e8
 +}
 +
 +off_t _lseek(int fd, off_t offset, int whence) {
-+    if (fd >= 0 && fd <= 2) {
-+        set_error(ESPIPE);
-+        return -1;
-+    }
-+    if (!allowed(fd, CAN_READ | CAN_WRITE)) return -1;
 +    off_t result = CALL(SEEK, fd, offset, whence);
 +    return result < 0 ? api_error() : result;
 +}
 +
-+int fsync(int fd) {
-+    if (!allowed(fd, CAN_READ | CAN_WRITE)) return -1;
-+    return CALL(SYNC, fd, 0, 0) < 0 ? api_error() : 0;
++int fsync(int fd) { return checked(CALL(SYNC, fd, 0, 0)); }
++int _close(int fd) { return checked(CALL(CLOSE, fd, 0, 0)); }
++int pipe(int fds[2]) { return checked(CALL(PIPE, fds, 0, 0)); }
++int dup(int fd) { return checked(CALL(DUP, fd, 0, 0)); }
++int dup2(int fd, int dst) { return checked(CALL(DUP2, fd, dst, 0)); }
++
++int _fcntl(int fd, int cmd, ...) {
++    int value = 0;
++    if (cmd == F_SETFD || cmd == F_SETFL) {
++        va_list args;
++        va_start(args, cmd);
++        value = va_arg(args, int);
++        va_end(args);
++    }
++    return checked(CALL(FCNTL, fd, cmd, value));
 +}
 +
-+int _close(int fd) {
-+    if (fd >= 0 && fd <= 2) return 0;
-+    if (!allowed(fd, CAN_READ | CAN_WRITE)) return -1;
-+    rights[fd] = 0;
-+    return CALL(CLOSE, fd, 0, 0) < 0 ? api_error() : 0;
++pid_t _getpid(void) { return checked(CALL(GETPID, 0, 0, 0)); }
++pid_t getppid(void) { return checked(CALL(GETPPID, 0, 0, 0)); }
++pid_t _fork(void) { return checked(CALL(FORK, 0, 0, 0)); }
++pid_t waitpid(pid_t pid, int *status, int options) {
++    return checked(CALL(WAITPID, pid, status, options));
++}
++pid_t _wait(int *status) { return waitpid(-1, status, 0); }
++
++int _execve(const char *path, char *const argv[], char *const envp[]) {
++    return checked(CALL(EXECVE, path, argv, envp));
 +}
 +
-+int _getpid(void) { return 1; }
++int execv(const char *path, char *const argv[]) {
++    return _execve(path, argv, environ);
++}
++
++// DOS uses semicolons between PATH components and colons in drive names.
++int execvp(const char *file, char *const argv[]) {
++    if (!file || !*file) { set_error(ENOENT); return -1; }
++    int explicitPath = strpbrk(file, "/\\:") != NULL;
++    const char *path = explicitPath ? "" : getenv("PATH");
++    if (!path) path = ";C:\\";
++    size_t len = strlen(file);
++    int last = ENOENT;
++    do {
++        const char *end = strchr(path, ';');
++        size_t prefix = end ? (size_t)(end - path) : strlen(path);
++        char name[512];
++        if (prefix + len + 2 > sizeof name) last = ENAMETOOLONG;
++        else {
++            memcpy(name, path, prefix);
++            if (prefix && name[prefix-1] != '/' && name[prefix-1] != '\\')
++                name[prefix++] = '\\';
++            memcpy(name+prefix, file, len+1);
++            execv(name, argv);
++            if (errno == ENOENT && !strchr(file, '.') && prefix+len+5 <= sizeof name) {
++                memcpy(name+prefix+len, ".EXE", 5);
++                execv(name, argv);
++            }
++            if (errno == EACCES) last = EACCES;
++            else if (errno != ENOENT && errno != ENOTDIR) return -1;
++        }
++        path = end ? end+1 : NULL;
++    } while (path);
++    set_error(last);
++    return -1;
++}
 +
 +// All images share the kernel's boot-relative clock and DOS epoch.
 +int clock_gettime(clockid_t id, struct timespec *tp) {
@@ -334,8 +263,6 @@ index 000000000..f8eb968e8
 +    return 0;
 +}
 +
-+// The application API has no link/unlink, signals or process
-+// replacement. Spawn runs a child synchronously and cannot implement execve.
 +static int unsupported(void) {
 +    set_error(ENOSYS);
 +    return -1;
@@ -344,9 +271,6 @@ index 000000000..f8eb968e8
 +int _link(const char *from, const char *to) { return unsupported(); }
 +int _unlink(const char *path) { return unsupported(); }
 +int _kill(int pid, int sig) { return unsupported(); }
-+int _fork(void) { return unsupported(); }
-+int _execve(const char *path, char *const argv[], char *const envp[]) { return unsupported(); }
-+int _wait(int *status) { return unsupported(); }
 +clock_t _times(struct tms *buf) { return unsupported(); }
 +
 +// The x86_64-elf Newlib build uses MISSING_SYSCALL_NAMES.
@@ -444,3 +368,15 @@ index 000000000..e08cd82c8
 +    if (pixels && (uint64_t)w * h <= SIZE_MAX / sizeof(*pixels))
 +        draw(x, y, w, h, 0, pixels);
 +}
+diff --git a/newlib/libc/sys/efi64dos/fcntl.S b/newlib/libc/sys/efi64dos/fcntl.S
+new file mode 100644
+index 000000000..2a7e72587
+--- /dev/null
++++ b/newlib/libc/sys/efi64dos/fcntl.S
+@@ -0,0 +1,6 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# Separate archive member so applications providing fcntl (nano) can override it.
++.text
++.globl fcntl
++fcntl:
++    jmp _fcntl
