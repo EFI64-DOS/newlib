@@ -68,7 +68,7 @@ diff --git a/newlib/libc/sys/efi64dos/syscalls.c b/newlib/libc/sys/efi64dos/sysc
 new file mode 100644
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/syscalls.c
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,357 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#include "os_api.h"
 +#include <errno.h>
@@ -206,7 +206,14 @@ new file mode 100644
 +}
 +
 +int _open(const char *path, int flags, ...) {
-+    return checked(CALL(OPEN, path, flags, 0666));
++    unsigned mode=0666;
++    if (flags&O_CREAT) {
++        va_list args;
++        va_start(args,flags);
++        mode=va_arg(args,int);
++        va_end(args);
++    }
++    return checked(CALL(OPEN, path, flags, mode));
 +}
 +
 +int _fstat(int fd, struct stat *st) {
@@ -268,6 +275,16 @@ new file mode 100644
 +    return checked(CALL(FCNTL, fd, cmd, value));
 +}
 +
++uid_t getuid(void) { return CALL(GETUID,0,0,0); }
++uid_t geteuid(void) { return CALL(GETEUID,0,0,0); }
++gid_t getgid(void) { return CALL(GETGID,0,0,0); }
++gid_t getegid(void) { return CALL(GETEGID,0,0,0); }
++int setuid(uid_t id) { return checked(CALL(SETUID,id,0,0)); }
++int setgid(gid_t id) { return checked(CALL(SETGID,id,0,0)); }
++int chmod(const char *path,mode_t mode) { return checked(CALL(CHMOD,path,mode,0)); }
++int chown(const char *path,uid_t uid,gid_t gid) { return checked(CALL(CHOWN,path,uid,gid)); }
++int clock_settime(clockid_t id,const struct timespec *ts) { return checked(CALL(CLOCK_SET,id,ts,0)); }
++
 +pid_t _getpid(void) { return checked(CALL(GETPID, 0, 0, 0)); }
 +pid_t getppid(void) { return checked(CALL(GETPPID, 0, 0, 0)); }
 +pid_t _fork(void) { return checked(CALL(FORK, 0, 0, 0)); }
@@ -308,7 +325,7 @@ new file mode 100644
 +                name[prefix++] = '\\';
 +            memcpy(name+prefix, file, len+1);
 +            execv(name, argv);
-+            if (errno == ENOENT && !strchr(file, '.') && prefix+len+5 <= sizeof name) {
++            if ((errno == ENOENT || errno == EISDIR) && !strchr(file, '.') && prefix+len+5 <= sizeof name) {
 +                memcpy(name+prefix+len, ".EXE", 5);
 +                execv(name, argv);
 +            }

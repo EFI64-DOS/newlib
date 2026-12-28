@@ -51,5 +51,5 @@ target_sources(efi64dos_newlib INTERFACE
     "$<INSTALL_INTERFACE:$<${is_app}:$<INSTALL_PREFIX>/share/efi64dos/syscalls.c>>")
 
 install(TARGETS efi64dos_newlib EXPORT efi64dosTargets ARCHIVE DESTINATION lib)
-install(FILES include/efi64dos.h include/os_api.h include/windows.h DESTINATION include)
+install(FILES include/account.h include/efi64dos.h include/os_api.h include/windows.h DESTINATION include)
 install(FILES "${SDK_SYSCALLS}" DESTINATION share/efi64dos)
