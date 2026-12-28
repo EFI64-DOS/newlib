@@ -68,7 +68,7 @@ diff --git a/newlib/libc/sys/efi64dos/syscalls.c b/newlib/libc/sys/efi64dos/sysc
 new file mode 100644
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/syscalls.c
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,340 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#include "os_api.h"
 +#include <errno.h>
@@ -216,9 +216,26 @@ new file mode 100644
 +int _isatty(int fd) {
 +    struct stat st;
 +    if (_fstat(fd, &st)) return 0;
-+    if (S_ISCHR(st.st_mode)) return 1;
++    if (S_ISCHR(st.st_mode) && st.st_rdev>=1 && st.st_rdev<=12) return 1;
 +    set_error(ENOTTY);
 +    return 0;
++}
++
++int ttyname_r(int fd, char *buf, size_t size) {
++    struct stat st;
++    if (_fstat(fd,&st)) return errno;
++    if (!S_ISCHR(st.st_mode) || st.st_rdev<1 || st.st_rdev>12) return ENOTTY;
++    if (size<(st.st_rdev>=10 ? 11u : 10u)) return ERANGE;
++    snprintf(buf,size,"/dev/tty%d",(int)st.st_rdev);
++    return 0;
++}
++
++char *ttyname(int fd) {
++    static char buf[11];
++    int err=ttyname_r(fd,buf,sizeof buf);
++    if (!err) return buf;
++    set_error(err);
++    return NULL;
 +}
 +
 +int _mkdir(const char *path, mode_t mode) {
