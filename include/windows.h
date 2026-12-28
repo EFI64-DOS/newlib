@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #ifndef FREESTANDING_WINDOWS_H
 #define FREESTANDING_WINDOWS_H
 

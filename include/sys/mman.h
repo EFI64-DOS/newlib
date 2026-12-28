@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 #include <sys/types.h>
 #define PROT_NONE 0

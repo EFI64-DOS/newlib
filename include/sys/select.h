@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: MIT
 #ifndef _SYS_SELECT_H
 #define _SYS_SELECT_H
 #include <sys/_timeval.h>

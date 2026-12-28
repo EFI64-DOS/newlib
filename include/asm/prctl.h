@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 #define ARCH_SET_GS 0x1001
 #define ARCH_SET_FS 0x1002

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: MIT
 #pragma once
 #include <stdint.h>
 
@@ -23,7 +23,8 @@ enum OsSyscall {
     SYS_WINDOW_TTY,
     SYS_MMAP, SYS_MUNMAP, SYS_MPROTECT, SYS_MSYNC, SYS_POLL, SYS_SELECT,
     SYS_SIGRETURN, SYS_CLONE, SYS_FUTEX, SYS_ARCH_PRCTL, SYS_GETTID,
-    SYS_SET_TID_ADDRESS, SYS_EXIT_GROUP, SYS_SIGMASK, SYS_INIT, SYS_TLS_EXCHANGE, SYS_READLINK
+    SYS_SET_TID_ADDRESS, SYS_EXIT_GROUP, SYS_SIGMASK, SYS_INIT, SYS_TLS_EXCHANGE, SYS_READLINK,
+    SYS_DLOPEN, SYS_DLSYM, SYS_DLCLOSE
 };
 
 // Fixed width request records for calls with more than three arguments.

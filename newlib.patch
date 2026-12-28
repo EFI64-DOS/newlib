@@ -3,7 +3,7 @@ new file mode 100644
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/crt0.S
 @@ -0,0 +1,64 @@
-+# SPDX-License-Identifier: GPL-2.0-only
++# SPDX-License-Identifier: MIT
 +# MS x64 entry: argc, argv and the user API. The kernel owns image cleanup.
 +.text
 +.globl _start
@@ -72,7 +72,7 @@ new file mode 100644
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/syscalls.c
 @@ -0,0 +1,357 @@
-+// SPDX-License-Identifier: GPL-2.0-only
++// SPDX-License-Identifier: MIT
 +#include "os_api.h"
 +#include <errno.h>
 +#include <signal.h>
@@ -435,7 +435,7 @@ index 000000000..e08cd82c8
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/framebuffer.c
 @@ -0,0 +1,56 @@
-+// SPDX-License-Identifier: GPL-2.0-only
++// SPDX-License-Identifier: MIT
 +#include "efi64dos.h"
 +#include "os_api.h"
 +
@@ -497,7 +497,7 @@ index 000000000..2a7e72587
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/fcntl.S
 @@ -0,0 +1,6 @@
-+# SPDX-License-Identifier: GPL-2.0-only
++# SPDX-License-Identifier: MIT
 +# Separate archive member so applications providing fcntl (nano) can override it.
 +.text
 +.globl fcntl

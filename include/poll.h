@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 typedef unsigned long nfds_t;
 struct pollfd { int fd; short events,revents; };
