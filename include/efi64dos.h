@@ -31,6 +31,7 @@ typedef struct {
 
 // Never waits. Returns 1 for an event, 0 when empty, -1 on invalid output.
 int kbd_poll_event(KbdEvent *event);
+int edos_tty_raw(int enabled);
 
 // Native screen coordinates, top left origin. Colors are 0x00RRGGBB.
 // Drawing is clipped to the screen. An unavailable screen has size 0 x 0.

@@ -11,6 +11,7 @@ target_include_directories(efi64dos_printf SYSTEM PRIVATE "${NEWLIB_DIR}/include
 target_compile_options(efi64dos_printf PRIVATE ${COMMON_CFLAGS} -mcmodel=small -U_WIN32 -U_WIN64)
 
 add_library(efi64dos_newlib STATIC
+        src/sigaction.c
         ${NEWLIB_LIBC}/sys/efi64dos/crt0.S
         ${NEWLIB_LIBC}/sys/efi64dos/fcntl.S
         ${NEWLIB_LIBC}/sys/efi64dos/framebuffer.c

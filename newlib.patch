@@ -1,9 +1,8 @@
 diff --git a/newlib/libc/sys/efi64dos/crt0.S b/newlib/libc/sys/efi64dos/crt0.S
 new file mode 100644
-index 000000000..a3c96a0f9
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/crt0.S
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,61 @@
 +# SPDX-License-Identifier: GPL-2.0-only
 +# MS x64 entry: argc, argv and the user API. The kernel owns image cleanup.
 +.text
@@ -32,15 +31,48 @@ index 000000000..a3c96a0f9
 +    xorl %eax, %eax
 +    syscall
 +    ud2
++
++# Asynchronous Ring 3 entry. The kernel placed the interrupted RIP on
++# the user stack. Preserve flags, volatile registers and floating point
++# state even when the interrupt landed in the middle of an expression.
++.globl edos_signal_entry
++edos_signal_entry:
++    pushfq
++    cld
++    pushq %rax
++    pushq %rcx
++    pushq %rdx
++    pushq %r8
++    pushq %r9
++    pushq %r10
++    pushq %r11
++    pushq %rbp
++    movq %rsp, %rbp
++    andq $-16, %rsp
++    subq $544, %rsp
++    fxsave64 32(%rsp)
++    call edos_deliver_signal
++    fxrstor64 32(%rsp)
++    movq %rbp, %rsp
++    popq %rbp
++    popq %r11
++    popq %r10
++    popq %r9
++    popq %r8
++    popq %rdx
++    popq %rcx
++    popq %rax
++    popfq
++    ret
 diff --git a/newlib/libc/sys/efi64dos/syscalls.c b/newlib/libc/sys/efi64dos/syscalls.c
 new file mode 100644
-index 000000000..627c62fe7
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/syscalls.c
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,313 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#include "os_api.h"
 +#include <errno.h>
++#include <signal.h>
 +#include <fcntl.h>
 +#include <stdio.h>
 +#include <stdarg.h>
@@ -86,8 +118,27 @@ index 000000000..627c62fe7
 +    return op;
 +}
 +#define CALL(op,a,b,c) efi64dos_syscall(SYS_##op,(uintptr_t)(a),(uintptr_t)(b),(uintptr_t)(c))
++extern void edos_signal_entry(void);
++extern int _init_signal(void);
++
++int edos_deliver_signal(void) {
++    int saved = *__errno();
++    int sig = CALL(SIGNAL_TAKE,0,0,0);
++    if (sig<=0 || sig>=NSIG) return 0;
++    // The signal table was initialized before registering the trampoline.
++    // Read it without temporarily changing the program's disposition.
++    void (*handler)(int) = _REENT_SIG_FUNC(_REENT)[sig];
++    if (handler == SIG_DFL || handler == SIG_ERR) {
++        if (CALL(SIGNAL_EXIT,sig,0,0)>0) return edos_deliver_signal();
++        handler = SIG_IGN;
++    } else if (handler != SIG_IGN) handler(sig);
++    set_error(saved);
++    return handler != SIG_IGN;
++}
++
 +static int api_error(void) {
 +    int code = CALL(ERROR, 0, 0, 0);
++    if (code == EINTR) edos_deliver_signal();
 +    set_error(code ? code : EIO);
 +    return -1;
 +}
@@ -103,10 +154,13 @@ index 000000000..627c62fe7
 +        !api->LastError || !api->PollKey) return -99;
 +    efi64dos_screen_init(api->Screen);
 +    os = api;
++    if (!_init_signal()) CALL(SIGNAL_ENTRY,edos_signal_entry,0,0);
 +    intptr_t env = CALL(ENVIRON, 0, 0, 0);
 +    if (env > 0) environ = (char **)env;
 +    return 0;
 +}
++
++int edos_tty_raw(int enabled) { return checked(CALL(TTY_RAW,enabled,0,0)); }
 +
 +int kbd_poll_event(KbdEvent *event) {
 +    if (!event) { set_error(EINVAL); return -1; }
@@ -134,11 +188,21 @@ index 000000000..627c62fe7
 +}
 +
 +_READ_WRITE_RETURN_TYPE _write(int fd, const void *buf, size_t len) {
-+    return checked(CALL(WRITE, fd, buf, len > INT_MAX ? INT_MAX : len));
++    for (;;) {
++        intptr_t n = CALL(WRITE,fd,buf,len > INT_MAX ? INT_MAX : len);
++        if (n >= 0) return n;
++        if (CALL(ERROR,0,0,0) != EINTR) return api_error();
++        if (edos_deliver_signal()) { set_error(EINTR); return -1; }
++    }
 +}
 +
 +_READ_WRITE_RETURN_TYPE _read(int fd, void *buf, size_t len) {
-+    return checked(CALL(READ, fd, buf, len > INT_MAX ? INT_MAX : len));
++    for (;;) {
++        intptr_t n = CALL(READ, fd, buf, len > INT_MAX ? INT_MAX : len);
++        if (n >= 0) return n;
++        if (CALL(ERROR,0,0,0) != EINTR) return api_error();
++        if (edos_deliver_signal()) { set_error(EINTR); return -1; }
++    }
 +}
 +
 +int _open(const char *path, int flags, ...) {
@@ -245,7 +309,17 @@ index 000000000..627c62fe7
 +}
 +
 +int nanosleep(const struct timespec *req, struct timespec *remaining) {
-+    return CALL(SLEEP, req, remaining, 0) < 0 ? api_error() : 0;
++    struct timespec rest;
++    while (CALL(SLEEP,req,&rest,0) < 0) {
++        if (CALL(ERROR,0,0,0) != EINTR) return api_error();
++        if (edos_deliver_signal()) {
++            if (remaining) *remaining = rest;
++            set_error(EINTR);
++            return -1;
++        }
++        req = &rest;
++    }
++    return 0;
 +}
 +
 +int usleep(useconds_t usec) {
@@ -269,7 +343,9 @@ index 000000000..627c62fe7
 +}
 +
 +int _link(const char *from, const char *to) { return unsupported(); }
-+int _unlink(const char *path) { return unsupported(); }
++int _unlink(const char *path) { return checked(CALL(UNLINK,path,0,0)); }
++int rmdir(const char *path) { return checked(CALL(RMDIR,path,0,0)); }
++int rename(const char *from,const char *to) { return checked(CALL(RENAME,from,to,0)); }
 +int _kill(int pid, int sig) { return unsupported(); }
 +clock_t _times(struct tms *buf) { return unsupported(); }
 +
