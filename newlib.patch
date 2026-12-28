@@ -2,7 +2,7 @@ diff --git a/newlib/libc/sys/efi64dos/crt0.S b/newlib/libc/sys/efi64dos/crt0.S
 new file mode 100644
 --- /dev/null
 +++ b/newlib/libc/sys/efi64dos/crt0.S
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,64 @@
 +# SPDX-License-Identifier: GPL-2.0-only
 +# MS x64 entry: argc, argv and the user API. The kernel owns image cleanup.
 +.text
@@ -26,44 +26,47 @@ new file mode 100644
 +
 +.globl _exit
 +_exit:
-+    # SYS_EXIT bypasses stdio and atexit, including in a fork child.
++    # SYS_EXIT_GROUP bypasses stdio and atexit, including in a fork child.
 +    movl %ecx, %r10d
-+    xorl %eax, %eax
++    movl $84, %eax
 +    syscall
 +    ud2
 +
-+# Asynchronous Ring 3 entry. The kernel placed the interrupted RIP on
-+# the user stack. Preserve flags, volatile registers and floating point
-+# state even when the interrupt landed in the middle of an expression.
++# Version 1 stores the complete interrupted context on the supervisor side.
 +.globl edos_signal_entry
 +edos_signal_entry:
-+    pushfq
 +    cld
-+    pushq %rax
-+    pushq %rcx
-+    pushq %rdx
-+    pushq %r8
-+    pushq %r9
-+    pushq %r10
-+    pushq %r11
-+    pushq %rbp
-+    movq %rsp, %rbp
-+    andq $-16, %rsp
-+    subq $544, %rsp
-+    fxsave64 32(%rsp)
++    andq $-16,%rsp
++    subq $32,%rsp
 +    call edos_deliver_signal
-+    fxrstor64 32(%rsp)
-+    movq %rbp, %rsp
-+    popq %rbp
-+    popq %r11
-+    popq %r10
-+    popq %r9
-+    popq %r8
-+    popq %rdx
-+    popq %rcx
-+    popq %rax
-+    popfq
++    movl $78,%eax
++    syscall
++    ud2
++
++# The child receives a fresh stack. Preserve the callback and its argument
++# in registers saved by the fork frame, never via the parent's stack.
++.globl edos_clone
++edos_clone:
++    pushq %r12
++    pushq %r13
++    movq %rdx,%r12
++    movq %r8,%r13
++    movq %rcx,%r10
++    movl $79,%eax
++    syscall
++    testq %rax,%rax
++    jz cloneChild
++    popq %r13
++    popq %r12
 +    ret
++cloneChild:
++    subq $32,%rsp
++    movq %r13,%rcx
++    call *%r12
++    movl %eax,%r10d
++    xorl %eax,%eax
++    syscall
++    ud2
 diff --git a/newlib/libc/sys/efi64dos/syscalls.c b/newlib/libc/sys/efi64dos/syscalls.c
 new file mode 100644
 --- /dev/null
@@ -154,7 +157,7 @@ new file mode 100644
 +        !api->LastError || !api->PollKey) return -99;
 +    efi64dos_screen_init(api->Screen);
 +    os = api;
-+    if (!_init_signal()) CALL(SIGNAL_ENTRY,edos_signal_entry,0,0);
++    if (!_init_signal()) CALL(SIGNAL_ENTRY,edos_signal_entry,1,0);
 +    intptr_t env = CALL(ENVIRON, 0, 0, 0);
 +    if (env > 0) environ = (char **)env;
 +    return 0;
@@ -223,7 +226,7 @@ new file mode 100644
 +int _isatty(int fd) {
 +    struct stat st;
 +    if (_fstat(fd, &st)) return 0;
-+    if (S_ISCHR(st.st_mode) && st.st_rdev>=1 && st.st_rdev<=12) return 1;
++    if (S_ISCHR(st.st_mode) && st.st_rdev>=1 && st.st_rdev<=20) return 1;
 +    set_error(ENOTTY);
 +    return 0;
 +}
@@ -231,7 +234,7 @@ new file mode 100644
 +int ttyname_r(int fd, char *buf, size_t size) {
 +    struct stat st;
 +    if (_fstat(fd,&st)) return errno;
-+    if (!S_ISCHR(st.st_mode) || st.st_rdev<1 || st.st_rdev>12) return ENOTTY;
++    if (!S_ISCHR(st.st_mode) || st.st_rdev<1 || st.st_rdev>20) return ENOTTY;
 +    if (size<(st.st_rdev>=10 ? 11u : 10u)) return ERANGE;
 +    snprintf(buf,size,"/dev/tty%d",(int)st.st_rdev);
 +    return 0;
