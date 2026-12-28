@@ -4,7 +4,7 @@ Provides the startup assembly and syscall implementation via [newlib.patch](newl
 
 The runtime provides [process creation, exec, pipes and redirection](https://github.com/EFI64-DOS/system/blob/main/NATIVE_C.md#processes-and-pipes).
 Rebuild the kernel, TinyCC and SDK together. If a cached upstream tree lacks
-the `edos_signal_entry` trampoline in `newlib/libc/sys/efi64dos/crt0.S`, preserve local edits and move that checkout
+`getpgid` in `newlib/libc/sys/efi64dos/syscalls.c`, preserve local edits and move that checkout
 aside before configuring so CMake applies the current patch.
 
 ## Workspace build
