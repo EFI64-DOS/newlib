@@ -24,7 +24,7 @@ enum OsSyscall {
     SYS_MMAP, SYS_MUNMAP, SYS_MPROTECT, SYS_MSYNC, SYS_POLL, SYS_SELECT,
     SYS_SIGRETURN, SYS_CLONE, SYS_FUTEX, SYS_ARCH_PRCTL, SYS_GETTID,
     SYS_SET_TID_ADDRESS, SYS_EXIT_GROUP, SYS_SIGMASK, SYS_INIT, SYS_TLS_EXCHANGE, SYS_READLINK,
-    SYS_DLOPEN, SYS_DLSYM, SYS_DLCLOSE
+    SYS_DLOPEN, SYS_DLSYM, SYS_DLCLOSE, SYS_TLS_SOCKETPAIR
 };
 
 // Fixed width request records for calls with more than three arguments.
@@ -42,5 +42,8 @@ typedef struct {
     uint16_t port;
     uint64_t request, length, response, capacity;
 } OsTlsRequest;
+// Private helper call. The connected peer is handed to the kernel caller.
+#define OS_AF_UNIX 1
+#define OS_SOCK_STREAM 1
 #define OS_TLS_MAX_REQUEST 2047u
 #define OS_TLS_MAX_RESPONSE (8u << 20)
