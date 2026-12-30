@@ -15,7 +15,7 @@
 
 // Window terminals use the normal kernel ANSI parser and line discipline.
 // The desktop can only access terminal leaders it directly spawned.
-enum { WT_ATTACH, WT_READ, WT_INPUT, WT_CLOSE, WT_PUBLISH, WT_FRAME, WT_SEND, WT_POLL, WT_DIMENSIONS, WT_LAUNCH, WT_RECEIVE, WT_COLS=80, WT_ROWS=25 };
+enum { WT_ATTACH, WT_READ, WT_INPUT, WT_CLOSE, WT_PUBLISH, WT_FRAME, WT_SEND, WT_POLL, WT_DIMENSIONS, WT_LAUNCH, WT_RECEIVE, WT_SURFACE, WT_REGION, WT_COLS=80, WT_ROWS=25 };
 typedef struct { uint32_t fg,bg,ch; } OsCell;
 typedef struct {
     uint32_t sequence,x,y,cursor;
@@ -24,14 +24,25 @@ typedef struct {
 
 // One display list per window terminal. Each command contains an opcode,
 // RGB color, x, y, width, height and (for text) width ASCII codepoints.
-enum { OS_FILL=1, OS_TEXT, OS_LINE, OS_WORDS=4096 };
-enum { OS_CLICK=1, OS_KEY, OS_RESIZE, OS_WINDOW_CLOSE };
+enum { OS_FILL=1, OS_TEXT, OS_LINE, OS_PIXELS, OS_WORDS=4096 };
+enum { OS_CLICK=1, OS_KEY, OS_RESIZE, OS_WINDOW_CLOSE, OS_POINTER };
 typedef struct {
     uint32_t version,owner,width,height,count;
     char title[40];
     int32_t words[OS_WORDS];
 } OsWindowFrame;
 typedef struct { int32_t type,a,b; } OsWindowEvent;
+// OS_POINTER packs client X,Y in a (low and high 16 bits), buttons in b.
+// A published XRGB8888 surface stays readable until replaced or withdrawn.
+typedef struct {
+    uint64_t pixels;
+    uint32_t width,height,pitch;
+    char title[40];
+} OsPixelSurface;
+typedef struct {
+    uint64_t dest;
+    uint32_t version,x,y,width,height;
+} OsPixelRegion;
 // A terminal can ask its own desktop to open a packaged client.
 typedef struct { char program[32],path[256]; } OsWindowLaunch;
 

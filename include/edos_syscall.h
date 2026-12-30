@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 // Independent of libc structures. Keep operation numbers append-only.
-#define OS_FD_LIMIT 32
+#define OS_FD_LIMIT 64
 
 // x86-64 SYSCALL. RAX is the operation and result, R10/RDX/R8 the arguments.
 enum OsSyscall {
@@ -24,7 +24,9 @@ enum OsSyscall {
     SYS_MMAP, SYS_MUNMAP, SYS_MPROTECT, SYS_MSYNC, SYS_POLL, SYS_SELECT,
     SYS_SIGRETURN, SYS_CLONE, SYS_FUTEX, SYS_ARCH_PRCTL, SYS_GETTID,
     SYS_SET_TID_ADDRESS, SYS_EXIT_GROUP, SYS_SIGMASK, SYS_INIT, SYS_TLS_EXCHANGE, SYS_READLINK,
-    SYS_DLOPEN, SYS_DLSYM, SYS_DLCLOSE, SYS_TLS_SOCKETPAIR
+    SYS_DLOPEN, SYS_DLSYM, SYS_DLCLOSE, SYS_TLS_SOCKETPAIR, SYS_IOCTL, SYS_DRIVER, SYS_CLOCK_REFERENCE,
+    SYS_TIME_ZONE, SYS_TIME_CONFIG, SYS_NTP_START, SYS_NTP_STATUS,
+    SYS_FLOCK, SYS_FTRUNCATE, SYS_FCHMOD, SYS_FMTIME, SYS_INET, SYS_LINK, SYS_RECORD_LOCK
 };
 
 // Fixed width request records for calls with more than three arguments.
@@ -45,5 +47,26 @@ typedef struct {
 // Private helper call. The connected peer is handed to the kernel caller.
 #define OS_AF_UNIX 1
 #define OS_SOCK_STREAM 1
-#define OS_TLS_MAX_REQUEST 2047u
+#define OS_TLS_MAX_REQUEST 65535u
 #define OS_TLS_MAX_RESPONSE (8u << 20)
+
+// File region commands and types are independent of libc's struct flock.
+enum { OS_QUERY_LOCK, OS_TRY_LOCK, OS_WAIT_LOCK };
+enum { OS_READ_LOCK, OS_WRITE_LOCK, OS_UNLOCK };
+typedef struct {
+    int64_t start,length;
+    int32_t type,whence,pid,reserved;
+} OsRecordLock;
+
+// Nonblocking IPv4 endpoints. Address and port use host integer order.
+enum OsInetOp {
+    OS_DNS, OS_TCP, OS_LISTEN, OS_ACCEPT, OS_UDP, OS_CONNECT, OS_LOCAL, OS_PEER,
+    OS_SEND, OS_SENDTO, OS_RECV, OS_PEEK, OS_SHUTDOWN, OS_TTL, OS_NODELAY,
+    OS_BROADCAST, OS_KEEPALIVE, OS_SOCKERR
+};
+typedef struct {
+    uint64_t buffer;
+    uint32_t length, address;
+    uint16_t port, operation;
+    int32_t value;
+} OsInet;
