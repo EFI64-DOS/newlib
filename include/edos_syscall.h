@@ -26,8 +26,15 @@ enum OsSyscall {
     SYS_SET_TID_ADDRESS, SYS_EXIT_GROUP, SYS_SIGMASK, SYS_INIT, SYS_TLS_EXCHANGE, SYS_READLINK,
     SYS_DLOPEN, SYS_DLSYM, SYS_DLCLOSE, SYS_TLS_SOCKETPAIR, SYS_IOCTL, SYS_DRIVER, SYS_CLOCK_REFERENCE,
     SYS_TIME_ZONE, SYS_TIME_CONFIG, SYS_NTP_START, SYS_NTP_STATUS,
-    SYS_FLOCK, SYS_FTRUNCATE, SYS_FCHMOD, SYS_FMTIME, SYS_INET, SYS_LINK, SYS_RECORD_LOCK
+    SYS_FLOCK, SYS_FTRUNCATE, SYS_FCHMOD, SYS_FMTIME, SYS_INET, SYS_LINK, SYS_RECORD_LOCK, SYS_FUSE_MOUNT, SYS_FUSE_UNMOUNT, SYS_XATTR, SYS_KLOG_SINCE
 };
+
+enum { OS_XSET, OS_XGET, OS_XLIST, OS_XREMOVE };
+typedef struct {
+    uint64_t path, name, value, size;
+    int32_t fd;
+    uint32_t op, flags, by_fd;
+} OsXattr;
 
 // Fixed width request records for calls with more than three arguments.
 typedef struct { uint64_t addr,length; int32_t prot,flags,fd,pad; int64_t offset; } OsMap;

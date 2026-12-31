@@ -13,9 +13,10 @@
 #define OS_API_MAGIC 0x4546493634415034ULL // "EFI64AP4"
 #include "edos_syscall.h"
 
-// Window terminals use the normal kernel ANSI parser and line discipline.
+// WT_DRAIN delivers bytes for a userland terminal. WT_READ retains snapshot support.
+#define WT_CHUNK 4096
 // The desktop can only access terminal leaders it directly spawned.
-enum { WT_ATTACH, WT_READ, WT_INPUT, WT_CLOSE, WT_PUBLISH, WT_FRAME, WT_SEND, WT_POLL, WT_DIMENSIONS, WT_LAUNCH, WT_RECEIVE, WT_SURFACE, WT_REGION, WT_COLS=80, WT_ROWS=25 };
+enum { WT_ATTACH, WT_READ, WT_INPUT, WT_CLOSE, WT_PUBLISH, WT_FRAME, WT_SEND, WT_POLL, WT_DIMENSIONS, WT_LAUNCH, WT_RECEIVE, WT_SURFACE, WT_REGION, WT_DRAIN, WT_COLS=80, WT_ROWS=25 };
 typedef struct { uint32_t fg,bg,ch; } OsCell;
 typedef struct {
     uint32_t sequence,x,y,cursor;
